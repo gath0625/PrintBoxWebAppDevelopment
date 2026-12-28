@@ -1,4 +1,15 @@
-import type { Folder, Print, AppNotification, Route } from '../types';
+import {
+  ArrowLeft,
+  Bell,
+  CheckCheck,
+  ChevronRight,
+} from 'lucide-react';
+import type {
+  Folder,
+  Print,
+  AppNotification,
+  Route,
+} from '../types';
 
 interface Props {
   folders: Folder[];
@@ -6,135 +17,327 @@ interface Props {
   notifications: AppNotification[];
   navigate: (r: Route) => void;
   goBack: () => void;
-  onMarkRead: (id: string) => void;
+  onMarkRead?: (id: string) => void;
+  onMarkAllRead?: () => void;
 }
 
-const TYPE_CONFIG = {
-  today: { emoji: '🔴', label: '今日', color: '#FEE2E2', textColor: '#DC2626' },
-  tomorrow: { emoji: '🟠', label: '明日', color: '#FEF3C7', textColor: '#D97706' },
-  '3days': { emoji: '🟡', label: '3日以内', color: '#FDECEA', textColor: '#C8847A' },
-  overdue: { emoji: '⚫', label: '期限切れ', color: '#F3F4F6', textColor: '#6B7280' },
+const MAX = {
+  bg: '#F2F4F7',
+  card: '#FFFFFF',
+  ink: '#263342',
+  muted: '#657386',
+  terracotta: '#B85C49',
+  slate: '#A9BEDB',
+  ochre: '#E8CD83',
+  goldBadge: '#B88B38',
+  sage: '#587653',
+  mauve: '#80668B',
+  peachTint: '#F9E6E0',
+  slateTint: '#E5EDF7',
+  mauveTint: '#EEE7F2',
+  ochreTint: '#F8F0D9',
+  sageTint: '#E8F0E5',
 };
 
+const SHADOW = `3px 3px 0px ${MAX.ink}`;
+
+type NotiExtra = AppNotification & {
+  message?: string;
+  description?: string;
+  subject?: string;
+  dueLabel?: string;
+  badge?: string;
+  date?: string;
+};
+
+function getTitle(n: NotiExtra, prints: Print[]) {
+  if (n.title?.trim()) return n.title.trim();
+  if (n.subject?.trim()) return n.subject.trim();
+  if (n.printId) {
+    const p = prints.find((item) => item.id === n.printId);
+    if (p?.title) return p.title;
+  }
+  return 'プリントのお知らせ';
+}
+
+function getBody(n: NotiExtra, prints: Print[]) {
+  if (n.body?.trim()) return n.body.trim();
+  if (n.message?.trim()) return n.message.trim();
+  if (n.description?.trim()) return n.description.trim();
+  if (n.printId) {
+    const p = prints.find((item) => item.id === n.printId);
+    if (p) {
+      const parts = [p.subject, p.dueDate ? `期限: ${p.dueDate}` : ''].filter(
+        Boolean
+      );
+      if (parts.length > 0) return parts.join(' · ');
+    }
+  }
+  return n.date ? `日時: ${n.date}` : '';
+}
+
+function getBadgeStyle(n: NotiExtra) {
+  const text = `${n.badge ?? ''} ${n.dueLabel ?? ''} ${n.title ?? ''} ${n.body ?? ''}`;
+  if (text.includes('期限切れ') || text.includes('過ぎ')) {
+    return { label: '期限切れ', bg: MAX.peachTint, color: MAX.terracotta };
+  }
+  if (text.includes('明日') || text.includes('今日')) {
+    return { label: '明日', bg: MAX.ochreTint, color: MAX.goldBadge };
+  }
+  if (text.includes('3日') || text.includes('以内')) {
+    return { label: '3日以内', bg: MAX.slateTint, color: '#47658A' };
+  }
+  if (n.badge?.trim() || n.dueLabel?.trim()) {
+    return {
+      label: (n.badge || n.dueLabel)!.trim(),
+      bg: MAX.sageTint,
+      color: MAX.sage,
+    };
+  }
+  return null;
+}
+
 export default function NotificationsScreen({
+  prints,
   notifications,
   navigate,
   goBack,
   onMarkRead,
+  onMarkAllRead,
 }: Props) {
-  const unread = notifications.filter((n) => !n.isRead);
-  const read = notifications.filter((n) => n.isRead);
+  const isUnread = (n: AppNotification) => !n.read && !n.isRead;
+  const unreadList = notifications.filter(isUnread);
+  const readList = notifications.filter((n) => !isUnread(n));
 
-  function handleClick(n: AppNotification) {
-    onMarkRead(n.id);
-    navigate({ name: 'print-detail', printId: n.printId });
+  function handleItemClick(n: AppNotification) {
+    onMarkRead?.(n.id);
+    if (n.printId) {
+      const target = prints.find((p) => p.id === n.printId);
+      if (target) {
+        navigate({ name: 'print-detail', printId: target.id });
+      }
+    }
+  }
+
+  function renderCard(raw: AppNotification, unread: boolean) {
+    const n = raw as NotiExtra;
+    const title = getTitle(n, prints);
+    const body = getBody(n, prints);
+    const badge = getBadgeStyle(n);
+
+    return (
+      <button
+        key={n.id}
+        type="button"
+        onClick={() => handleItemClick(n)}
+        className={`flex w-full items-center justify-between gap-3 rounded-2xl border-2 p-3.5 text-left transition-transform active:translate-x-0.5 active:translate-y-0.5 ${
+          unread ? '' : 'opacity-85'
+        }`}
+        style={{
+          backgroundColor: unread ? MAX.card : MAX.bg,
+          borderColor: MAX.ink,
+          boxShadow: unread ? SHADOW : `2px 2px 0px ${MAX.ink}`,
+        }}
+      >
+        <div className="flex min-w-0 flex-1 items-start gap-2.5">
+          <span
+            className="mt-1 flex h-7 w-7 shrink-0 items-center justify-center rounded-xl border"
+            style={{
+              backgroundColor: unread ? MAX.peachTint : MAX.slateTint,
+              borderColor: MAX.ink,
+              color: unread ? MAX.terracotta : MAX.muted,
+            }}
+          >
+            <Bell size={14} />
+          </span>
+
+          <div className="min-w-0 flex-1">
+            <div className="flex items-center gap-1.5">
+              {unread && (
+                <span
+                  className="h-2 w-2 shrink-0 rounded-full"
+                  style={{ backgroundColor: MAX.terracotta }}
+                />
+              )}
+              <p className="truncate text-sm font-black">{title}</p>
+            </div>
+
+            {body && (
+              <p
+                className="mt-1 text-xs font-bold leading-relaxed"
+                style={{ color: MAX.muted }}
+              >
+                {body}
+              </p>
+            )}
+          </div>
+        </div>
+
+        <div className="flex shrink-0 items-center gap-1.5">
+          {badge && (
+            <span
+              className="rounded-lg border px-2 py-0.5 text-[10px] font-black"
+              style={{
+                backgroundColor: badge.bg,
+                borderColor: MAX.ink,
+                color: badge.color,
+              }}
+            >
+              {badge.label}
+            </span>
+          )}
+          {n.printId && <ChevronRight size={16} />}
+        </div>
+      </button>
+    );
   }
 
   return (
-    <div className="pb-6">
-      {/* Header */}
-      <div className="px-5 pt-12 pb-4">
-        <button
-          onClick={goBack}
-          className="flex items-center gap-1 text-sm font-bold mb-3 active:scale-95"
-          style={{ color: '#C8847A' }}
-        >
-          ‹ 戻る
-        </button>
-        <h1 className="text-2xl font-extrabold" style={{ color: '#3F3939' }}>
-          通知
-        </h1>
-        {unread.length > 0 && (
-          <p className="text-sm mt-1" style={{ color: '#8B8383' }}>
-            未読 {unread.length}件
-          </p>
-        )}
-      </div>
-
-      <div className="px-5 space-y-3">
-        {notifications.length === 0 ? (
-          <div className="bg-white rounded-3xl p-12 shadow-sm text-center">
-            <p className="text-4xl mb-3">🔔</p>
-            <p className="font-bold" style={{ color: '#3F3939' }}>
-              通知はありません
-            </p>
-            <p className="text-sm mt-1" style={{ color: '#8B8383' }}>
-              提出期限が近づくと通知が届きます
-            </p>
-          </div>
-        ) : (
-          <>
-            {unread.length > 0 && (
-              <>
-                <p className="text-xs font-bold" style={{ color: '#8B8383' }}>
-                  未読
-                </p>
-                {unread.map((n) => (
-                  <NotifCard key={n.id} notification={n} onClick={() => handleClick(n)} />
-                ))}
-              </>
-            )}
-            {read.length > 0 && (
-              <>
-                <p className="text-xs font-bold mt-4" style={{ color: '#8B8383' }}>
-                  既読
-                </p>
-                {read.map((n) => (
-                  <NotifCard key={n.id} notification={n} onClick={() => handleClick(n)} unread={false} />
-                ))}
-              </>
-            )}
-          </>
-        )}
-      </div>
-    </div>
-  );
-}
-
-function NotifCard({
-  notification: n,
-  onClick,
-  unread = true,
-}: {
-  notification: AppNotification;
-  onClick: () => void;
-  unread?: boolean;
-}) {
-  const cfg = TYPE_CONFIG[n.type];
-  return (
-    <button
-      onClick={onClick}
-      className="w-full bg-white rounded-2xl p-4 shadow-sm flex items-start gap-3 text-left active:scale-95 transition-all"
-      style={{ opacity: unread ? 1 : 0.65 }}
+    <main
+      className="min-h-full px-4 pb-12 pt-7"
+      style={{
+        backgroundColor: MAX.bg,
+        color: MAX.ink,
+        backgroundImage:
+          'radial-gradient(#26334212 1px, transparent 1px)',
+        backgroundSize: '14px 14px',
+      }}
     >
-      <div
-        className="w-10 h-10 rounded-full flex-shrink-0 flex items-center justify-center text-lg"
-        style={{ backgroundColor: cfg.color }}
-      >
-        {cfg.emoji}
+      <div className="mb-4 flex items-center justify-between gap-2">
+        <button
+          type="button"
+          onClick={goBack}
+          className="inline-flex items-center gap-1.5 rounded-xl border-2 px-3 py-1.5 text-xs font-black transition-transform active:translate-y-0.5"
+          style={{
+            backgroundColor: MAX.card,
+            borderColor: MAX.ink,
+            boxShadow: SHADOW,
+          }}
+        >
+          <ArrowLeft size={15} />
+          戻る
+        </button>
+
+        {unreadList.length > 0 && onMarkAllRead && (
+          <button
+            type="button"
+            onClick={onMarkAllRead}
+            className="inline-flex items-center gap-1.5 rounded-xl border-2 px-3 py-1.5 text-xs font-black transition-transform active:translate-y-0.5"
+            style={{
+              backgroundColor: MAX.ochreTint,
+              borderColor: MAX.ink,
+              boxShadow: SHADOW,
+            }}
+          >
+            <CheckCheck size={14} />
+            すべて既読
+          </button>
+        )}
       </div>
-      <div className="flex-1 min-w-0">
-        <div className="flex items-center gap-2 mb-0.5">
-          <p className="font-extrabold text-sm truncate" style={{ color: '#3F3939' }}>
-            {n.printTitle}
-          </p>
-          {!n.isRead && (
+
+      <header
+        className="mb-5 rounded-2xl border-2 p-4"
+        style={{
+          backgroundColor: MAX.slate,
+          borderColor: MAX.ink,
+          boxShadow: `4px 4px 0px ${MAX.ink}`,
+        }}
+      >
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2.5">
             <span
-              className="w-2 h-2 rounded-full flex-shrink-0"
-              style={{ backgroundColor: '#C8847A' }}
-            />
+              className="flex h-10 w-10 items-center justify-center rounded-xl border-2"
+              style={{
+                backgroundColor: MAX.card,
+                borderColor: MAX.ink,
+              }}
+            >
+              <Bell size={18} />
+            </span>
+            <div>
+              <h1 className="text-2xl font-black">通知</h1>
+              <p className="text-xs font-bold">
+                未読 {unreadList.length}件 · 全{notifications.length}件
+              </p>
+            </div>
+          </div>
+
+          <span
+            className="rounded-lg border-2 px-2.5 py-1 text-[10px] font-black"
+            style={{
+              backgroundColor: MAX.terracotta,
+              borderColor: MAX.ink,
+              color: '#FFFFFF',
+            }}
+          >
+            未読 {unreadList.length}
+          </span>
+        </div>
+      </header>
+
+      {notifications.length === 0 ? (
+        <div
+          className="rounded-2xl border-2 p-8 text-center"
+          style={{
+            backgroundColor: MAX.card,
+            borderColor: MAX.ink,
+            boxShadow: SHADOW,
+          }}
+        >
+          <Bell
+            size={28}
+            className="mx-auto mb-2"
+            style={{ color: MAX.muted }}
+          />
+          <p className="text-sm font-black">通知はありません</p>
+          <p
+            className="mt-1 text-xs font-bold"
+            style={{ color: MAX.muted }}
+          >
+            提出期限のお知らせなどがここに表示されます
+          </p>
+        </div>
+      ) : (
+        <div className="flex flex-col gap-5">
+          {unreadList.length > 0 && (
+            <section>
+              <span
+                className="mb-2.5 inline-block rounded-md border px-2 py-0.5 text-[10px] font-black"
+                style={{
+                  backgroundColor: MAX.terracotta,
+                  borderColor: MAX.ink,
+                  color: '#FFFFFF',
+                }}
+              >
+                未読（{unreadList.length}）
+              </span>
+
+              <div className="flex flex-col gap-2.5">
+                {unreadList.map((n) => renderCard(n, true))}
+              </div>
+            </section>
+          )}
+
+          {readList.length > 0 && (
+            <section>
+              <span
+                className="mb-2.5 inline-block rounded-md border px-2 py-0.5 text-[10px] font-black"
+                style={{
+                  backgroundColor: MAX.slateTint,
+                  borderColor: MAX.ink,
+                  color: MAX.ink,
+                }}
+              >
+                既読（{readList.length}）
+              </span>
+
+              <div className="flex flex-col gap-2.5">
+                {readList.map((n) => renderCard(n, false))}
+              </div>
+            </section>
           )}
         </div>
-        <p className="text-xs font-semibold" style={{ color: '#8B8383' }}>
-          {n.subject} · {n.message}
-        </p>
-      </div>
-      <span
-        className="text-[10px] font-bold px-2 py-0.5 rounded-full flex-shrink-0 mt-0.5"
-        style={{ backgroundColor: cfg.color, color: cfg.textColor }}
-      >
-        {cfg.label}
-      </span>
-    </button>
+      )}
+    </main>
   );
 }

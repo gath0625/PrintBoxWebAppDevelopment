@@ -1,10 +1,12 @@
+export type NavTab = 'home' | 'folders' | 'schedule' | 'settings';
+
 export type PrintStatus = 'pending' | 'submitted' | 'overdue';
 
 export interface Folder {
   id: string;
   name: string;
-  icon: string;
-  color: string;
+  icon?: string;
+  color?: string;
 }
 
 export interface Print {
@@ -15,6 +17,9 @@ export interface Print {
   imageUrls: string[];
   dueDate?: string;
   dueTime?: string;
+  notificationEnabled?: boolean;
+  notificationTime?: string;
+  notificationDaysBefore?: number;
   memo?: string;
   status: PrintStatus;
   isFavorite: boolean;
@@ -24,29 +29,25 @@ export interface Print {
 
 export interface AppNotification {
   id: string;
-  printId: string;
-  printTitle: string;
-  subject: string;
-  message: string;
-  type: '3days' | 'tomorrow' | 'today' | 'overdue';
-  isRead: boolean;
-  createdAt: string;
-}
-
-export type RouteName =
-  | 'home'
-  | 'folders'
-  | 'folder-detail'
-  | 'print-detail'
-  | 'schedule'
-  | 'notifications'
-  | 'search'
-  | 'settings';
-
-export interface Route {
-  name: RouteName;
-  folderId?: string;
+  title: string;
+  body?: string;
+  read?: boolean;
+  isRead?: boolean;
+  createdAt?: string;
   printId?: string;
 }
 
-export type NavTab = 'home' | 'folders' | 'schedule' | 'settings';
+export type Route =
+  | { name: 'home' }
+  | { name: 'folders' }
+  | { name: 'folder-detail'; folderId: string }
+  | { name: 'print-detail'; printId: string }
+  | { name: 'schedule' }
+  | { name: 'notifications' }
+  | { name: 'search' }
+  | { name: 'settings' }
+  | { name: 'capture' }
+  | { name: 'create' }
+  | { name: 'favorites' }
+  | { name: 'pending' }
+  | { name: 'completed' };

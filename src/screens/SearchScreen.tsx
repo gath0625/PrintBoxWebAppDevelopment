@@ -1,4 +1,14 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import {
+  ArrowLeft,
+  Star,
+  Clock,
+  CheckCircle2,
+  FileText,
+  ChevronRight,
+  Search,
+  X,
+} from 'lucide-react';
 import type { Folder, Print, AppNotification, Route } from '../types';
 
 interface Props {
@@ -7,223 +17,389 @@ interface Props {
   notifications: AppNotification[];
   navigate: (r: Route) => void;
   goBack: () => void;
+  initialFavorite?: boolean;
+  initialStatus?: 'all' | 'pending' | 'submitted' | 'overdue';
 }
 
-const TODAY = '2026-09-05';
+const MAX = {
+  bg: '#F2F4F7',
+  card: '#FFFFFF',
+  ink: '#263342',
+  muted: '#657386',
+  terracotta: '#B85C49',
+  slate: '#A9BEDB',
+  ochre: '#E8CD83',
+  goldBadge: '#B88B38',
+  sage: '#587653',
+  mauve: '#80668B',
+  peachTint: '#F9E6E0',
+  slateTint: '#E5EDF7',
+  mauveTint: '#EEE7F2',
+  ochreTint: '#F8F0D9',
+  sageTint: '#E8F0E5',
+};
 
-function daysUntil(dateStr: string): number {
-  return Math.ceil((new Date(dateStr).getTime() - new Date(TODAY).getTime()) / 86400000);
-}
+const SHADOW = `3px 3px 0px ${MAX.ink}`;
 
-export default function SearchScreen({ folders, prints, navigate, goBack }: Props) {
+export default function SearchScreen({
+  folders,
+  prints,
+  navigate,
+  goBack,
+  initialFavorite = false,
+  initialStatus = 'all',
+}: Props) {
   const [query, setQuery] = useState('');
-  const [filterFavorite, setFilterFavorite] = useState(false);
-  const [filterStatus, setFilterStatus] = useState<'all' | 'pending' | 'submitted' | 'overdue'>('all');
+  const [filterFavorite, setFilterFavorite] = useState(initialFavorite);
+  const [filterStatus, setFilterStatus] = useState<
+    'all' | 'pending' | 'submitted' | 'overdue'
+  >(initialStatus);
 
-  const results = prints.filter((p) => {
-    const q = query.toLowerCase();
+  useEffect(() => {
+    setFilterFavorite(initialFavorite);
+    setFilterStatus(initialStatus);
+  }, [initialFavorite, initialStatus]);
+
+  const isFavoriteMode = initialFavorite;
+  const isPendingMode = !initialFavorite && initialStatus === 'pending';
+  const isCompletedMode = !initialFavorite && initialStatus === 'submitted';
+  const isQuickListMode = isFavoriteMode || isPendingMode || isCompletedMode;
+
+  const list = prints.filter((p) => {
+    if (isFavoriteMode) return p.isFavorite;
+    if (isPendingMode) return p.status !== 'submitted';
+    if (isCompletedMode) return p.status === 'submitted';
+
+    const q = query.trim().toLowerCase();
     const matchQuery =
       !q ||
       p.title.toLowerCase().includes(q) ||
       p.subject.toLowerCase().includes(q) ||
       (p.memo ?? '').toLowerCase().includes(q) ||
       p.tags.some((t) => t.toLowerCase().includes(q));
+
     const matchFav = !filterFavorite || p.isFavorite;
-    const matchStatus = filterStatus === 'all' || p.status === filterStatus;
+    const matchStatus =
+      filterStatus === 'all' ? true : p.status === filterStatus;
+
     return matchQuery && matchFav && matchStatus;
   });
 
-  return (
-    <div className="pb-6">
-      {/* Header */}
-      <div className="px-5 pt-12 pb-4">
-        <button
-          onClick={goBack}
-          className="flex items-center gap-1 text-sm font-bold mb-3 active:scale-95"
-          style={{ color: '#C8847A' }}
-        >
-          ‹ 戻る
-        </button>
-        <h1 className="text-2xl font-extrabold mb-3" style={{ color: '#3F3939' }}>
-          検索
-        </h1>
-        <div className="relative">
-          <span className="absolute left-4 top-1/2 -translate-y-1/2 text-lg">🔍</span>
-          <input
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            placeholder="タイトル、科目、メモ、タグで検索..."
-            autoFocus
-            className="w-full pl-11 pr-4 py-3.5 rounded-2xl border text-sm font-semibold outline-none"
-            style={{ borderColor: '#F0EAE8', backgroundColor: '#FFFFFF', color: '#3F3939' }}
-          />
-          {query && (
-            <button
-              onClick={() => setQuery('')}
-              className="absolute right-4 top-1/2 -translate-y-1/2 text-lg"
-              style={{ color: '#8B8383' }}
-            >
-              ×
-            </button>
-          )}
-        </div>
-      </div>
+  if (isQuickListMode) {
+    const title = isFavoriteMode
+      ? 'お気に入り'
+      : isCompletedMode
+        ? '完了'
+        : '未提出';
+    const accent = isFavoriteMode
+      ? MAX.goldBadge
+      : isCompletedMode
+        ? MAX.sage
+        : MAX.mauve;
+    const tint = isFavoriteMode
+      ? MAX.ochreTint
+      : isCompletedMode
+        ? MAX.sageTint
+        : MAX.mauveTint;
+    const emptyText = isFavoriteMode
+      ? 'お気に入りのプリントはありません'
+      : isCompletedMode
+        ? '完了したプリントはありません'
+        : '未提出のプリントはありません';
 
-      {/* Filters */}
-      <div className="px-5 mb-4 flex gap-2 overflow-x-auto pb-1">
-        {[
-          { label: 'すべて', value: 'all' as const },
-          { label: '未提出', value: 'pending' as const },
-          { label: '提出済み', value: 'submitted' as const },
-          { label: '期限切れ', value: 'overdue' as const },
-        ].map(({ label, value }) => (
-          <button
-            key={value}
-            onClick={() => setFilterStatus(value)}
-            className="flex-shrink-0 px-4 py-2 rounded-full text-xs font-bold transition-all active:scale-95"
-            style={{
-              backgroundColor: filterStatus === value ? '#C8847A' : '#FFFFFF',
-              color: filterStatus === value ? '#FFFFFF' : '#8B8383',
-            }}
-          >
-            {label}
-          </button>
-        ))}
+    return (
+      <main
+        className="min-h-full px-4 pb-12 pt-7"
+        style={{
+          backgroundColor: MAX.bg,
+          color: MAX.ink,
+          backgroundImage:
+            'radial-gradient(#26334212 1px, transparent 1px)',
+          backgroundSize: '14px 14px',
+        }}
+      >
         <button
-          onClick={() => setFilterFavorite(!filterFavorite)}
-          className="flex-shrink-0 px-4 py-2 rounded-full text-xs font-bold transition-all active:scale-95"
+          type="button"
+          onClick={goBack}
+          className="mb-4 inline-flex items-center gap-1.5 rounded-xl border-2 px-3 py-1.5 text-xs font-black transition-transform active:translate-y-0.5"
           style={{
-            backgroundColor: filterFavorite ? '#C8847A' : '#FFFFFF',
-            color: filterFavorite ? '#FFFFFF' : '#8B8383',
+            backgroundColor: MAX.card,
+            borderColor: MAX.ink,
+            boxShadow: SHADOW,
           }}
         >
-          ⭐ お気に入り
+          <ArrowLeft size={15} />
+          戻る
+        </button>
+
+        <header
+          className="mb-5 rounded-2xl border-2 p-4"
+          style={{
+            backgroundColor: tint,
+            borderColor: MAX.ink,
+            boxShadow: `4px 4px 0px ${MAX.ink}`,
+          }}
+        >
+          <div className="flex items-center gap-2.5">
+            <span
+              className="flex h-10 w-10 items-center justify-center rounded-xl border-2"
+              style={{
+                backgroundColor: accent,
+                borderColor: MAX.ink,
+                color: '#FFFFFF',
+              }}
+            >
+              {isFavoriteMode ? (
+                <Star size={19} />
+              ) : isCompletedMode ? (
+                <CheckCircle2 size={19} />
+              ) : (
+                <Clock size={19} />
+              )}
+            </span>
+            <div>
+              <h1 className="text-2xl font-black">{title}</h1>
+              <p
+                className="text-xs font-bold"
+                style={{ color: MAX.muted }}
+              >
+                {list.length}件のプリント
+              </p>
+            </div>
+          </div>
+        </header>
+
+        {list.length === 0 ? (
+          <div
+            className="rounded-2xl border-2 p-8 text-center"
+            style={{
+              backgroundColor: MAX.card,
+              borderColor: MAX.ink,
+              boxShadow: SHADOW,
+            }}
+          >
+            <FileText
+              size={28}
+              className="mx-auto mb-2"
+              style={{ color: accent }}
+            />
+            <p className="text-sm font-black">{emptyText}</p>
+          </div>
+        ) : (
+          <div className="flex flex-col gap-2.5">
+            {list.map((p) => {
+              const folder = folders.find((f) => f.id === p.folderId);
+              return (
+                <button
+                  key={p.id}
+                  type="button"
+                  onClick={() =>
+                    navigate({ name: 'print-detail', printId: p.id })
+                  }
+                  className="flex w-full items-center justify-between gap-3 rounded-2xl border-2 p-3.5 text-left transition-transform active:translate-x-0.5 active:translate-y-0.5"
+                  style={{
+                    backgroundColor: MAX.card,
+                    borderColor: MAX.ink,
+                    boxShadow: SHADOW,
+                  }}
+                >
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate text-sm font-black">{p.title}</p>
+                    <p
+                      className="mt-0.5 truncate text-xs font-bold"
+                      style={{ color: MAX.muted }}
+                    >
+                      {p.subject || folder?.name || '教科未設定'}
+                      {p.dueDate ? ` · 期限 ${p.dueDate}` : ''}
+                    </p>
+                  </div>
+
+                  <span
+                    className="rounded-lg border px-2 py-0.5 text-[10px] font-black"
+                    style={{
+                      backgroundColor:
+                        p.status === 'submitted'
+                          ? MAX.sageTint
+                          : MAX.peachTint,
+                      borderColor: MAX.ink,
+                    }}
+                  >
+                    {p.status === 'submitted' ? '完了' : '未提出'}
+                  </span>
+
+                  <ChevronRight size={16} />
+                </button>
+              );
+            })}
+          </div>
+        )}
+      </main>
+    );
+  }
+
+  return (
+    <main
+      className="min-h-full px-4 pb-12 pt-7"
+      style={{
+        backgroundColor: MAX.bg,
+        color: MAX.ink,
+        backgroundImage:
+          'radial-gradient(#26334212 1px, transparent 1px)',
+        backgroundSize: '14px 14px',
+      }}
+    >
+      <button
+        type="button"
+        onClick={goBack}
+        className="mb-4 inline-flex items-center gap-1.5 rounded-xl border-2 px-3 py-1.5 text-xs font-black transition-transform active:translate-y-0.5"
+        style={{
+          backgroundColor: MAX.card,
+          borderColor: MAX.ink,
+          boxShadow: SHADOW,
+        }}
+      >
+        <ArrowLeft size={15} />
+        戻る
+      </button>
+
+      <header
+        className="mb-4 rounded-2xl border-2 p-4"
+        style={{
+          backgroundColor: MAX.slate,
+          borderColor: MAX.ink,
+          boxShadow: `4px 4px 0px ${MAX.ink}`,
+        }}
+      >
+        <div className="flex items-center gap-2.5">
+          <span
+            className="flex h-10 w-10 items-center justify-center rounded-xl border-2"
+            style={{
+              backgroundColor: MAX.card,
+              borderColor: MAX.ink,
+            }}
+          >
+            <Search size={18} />
+          </span>
+          <div>
+            <h1 className="text-2xl font-black">プリントを検索</h1>
+            <p
+              className="text-xs font-bold"
+              style={{ color: MAX.ink }}
+            >
+              {list.length}件ヒット
+            </p>
+          </div>
+        </div>
+      </header>
+
+      <div className="relative mb-3">
+        <Search
+          size={17}
+          className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2"
+          style={{ color: MAX.muted }}
+        />
+        <input
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+          placeholder="タイトル、教科、メモ、タグ..."
+          className="w-full rounded-2xl border-2 py-3 pl-10 pr-10 text-xs font-bold outline-none"
+          style={{
+            backgroundColor: MAX.card,
+            borderColor: MAX.ink,
+            color: MAX.ink,
+            boxShadow: SHADOW,
+          }}
+        />
+        {query && (
+          <button
+            type="button"
+            aria-label="クリア"
+            onClick={() => setQuery('')}
+            className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded-lg border p-1"
+            style={{
+              backgroundColor: MAX.bg,
+              borderColor: MAX.ink,
+            }}
+          >
+            <X size={14} />
+          </button>
+        )}
+      </div>
+
+      <div className="mb-4 flex flex-wrap gap-1.5">
+        {(['all', 'pending', 'submitted', 'overdue'] as const).map((st) => {
+          const selected = filterStatus === st;
+          return (
+            <button
+              key={st}
+              type="button"
+              onClick={() => setFilterStatus(st)}
+              className="rounded-xl border-2 px-3 py-1.5 text-[11px] font-black transition-transform active:translate-y-0.5"
+              style={{
+                backgroundColor: selected ? MAX.terracotta : MAX.card,
+                color: selected ? '#FFFFFF' : MAX.ink,
+                borderColor: MAX.ink,
+                boxShadow: selected ? SHADOW : 'none',
+              }}
+            >
+              {st === 'all'
+                ? 'すべて'
+                : st === 'pending'
+                  ? '未提出'
+                  : st === 'submitted'
+                    ? '提出済み'
+                    : '期限切れ'}
+            </button>
+          );
+        })}
+
+        <button
+          type="button"
+          onClick={() => setFilterFavorite((v) => !v)}
+          className="rounded-xl border-2 px-3 py-1.5 text-[11px] font-black transition-transform active:translate-y-0.5"
+          style={{
+            backgroundColor: filterFavorite ? MAX.ochre : MAX.card,
+            color: MAX.ink,
+            borderColor: MAX.ink,
+            boxShadow: filterFavorite ? SHADOW : 'none',
+          }}
+        >
+          ★ お気に入り
         </button>
       </div>
 
-      {/* Results */}
-      <div className="px-5">
-        {query || filterFavorite || filterStatus !== 'all' ? (
-          <>
-            <p className="text-xs font-bold mb-3" style={{ color: '#8B8383' }}>
-              {results.length}件の結果
-            </p>
-            {results.length === 0 ? (
-              <div className="bg-white rounded-3xl p-10 shadow-sm text-center">
-                <p className="text-3xl mb-3">🔎</p>
-                <p className="font-bold" style={{ color: '#3F3939' }}>
-                  見つかりませんでした
-                </p>
-                <p className="text-sm mt-1" style={{ color: '#8B8383' }}>
-                  別のキーワードで試してみてください
+      <div className="flex flex-col gap-2.5">
+        {list.map((p) => {
+          const folder = folders.find((f) => f.id === p.folderId);
+          return (
+            <button
+              key={p.id}
+              type="button"
+              onClick={() =>
+                navigate({ name: 'print-detail', printId: p.id })
+              }
+              className="flex w-full items-center justify-between gap-3 rounded-2xl border-2 p-3.5 text-left transition-transform active:translate-x-0.5 active:translate-y-0.5"
+              style={{
+                backgroundColor: MAX.card,
+                borderColor: MAX.ink,
+                boxShadow: SHADOW,
+              }}
+            >
+              <div className="min-w-0 flex-1">
+                <p className="truncate text-sm font-black">{p.title}</p>
+                <p
+                  className="mt-0.5 truncate text-xs font-bold"
+                  style={{ color: MAX.muted }}
+                >
+                  {p.subject || folder?.name || '教科未設定'}
+                  {p.dueDate ? ` · 期限 ${p.dueDate}` : ''}
                 </p>
               </div>
-            ) : (
-              <div className="flex flex-col gap-3">
-                {results.map((print) => {
-                  const folder = folders.find((f) => f.id === print.folderId);
-                  const days = print.dueDate ? daysUntil(print.dueDate) : null;
-                  return (
-                    <button
-                      key={print.id}
-                      onClick={() => navigate({ name: 'print-detail', printId: print.id })}
-                      className="bg-white rounded-2xl p-4 shadow-sm flex items-center gap-3 text-left w-full active:scale-95 transition-all"
-                    >
-                      <div
-                        className="w-14 h-14 rounded-2xl flex-shrink-0 flex items-center justify-center text-2xl"
-                        style={{ backgroundColor: print.imageUrls[0] || '#F0D8D5' }}
-                      >
-                        {print.imageUrls[0]?.startsWith('#') ? '📄' : (
-                          <img src={print.imageUrls[0]} alt="" className="w-full h-full object-cover rounded-2xl" />
-                        )}
-                      </div>
-                      <div className="flex-1 min-w-0">
-                        <p className="font-bold text-sm" style={{ color: '#3F3939' }}>
-                          {highlight(print.title, query)}
-                        </p>
-                        <p className="text-xs mt-0.5" style={{ color: '#8B8383' }}>
-                          {folder?.icon} {folder?.name}
-                          {print.dueDate && days !== null && (
-                            <span
-                              className="ml-2 font-bold"
-                              style={{ color: days < 0 ? '#DC2626' : days <= 3 ? '#C8847A' : '#8B8383' }}
-                            >
-                              {days < 0 ? '期限切れ' : days === 0 ? '今日' : `あと${days}日`}
-                            </span>
-                          )}
-                        </p>
-                        {print.tags.length > 0 && (
-                          <div className="flex gap-1 mt-1.5 flex-wrap">
-                            {print.tags.slice(0, 3).map((tag) => (
-                              <span
-                                key={tag}
-                                className="text-[10px] px-2 py-0.5 rounded-full font-semibold"
-                                style={{ backgroundColor: '#F0D8D5', color: '#C8847A' }}
-                              >
-                                {tag}
-                              </span>
-                            ))}
-                          </div>
-                        )}
-                      </div>
-                      {print.isFavorite && <span className="text-base">⭐</span>}
-                    </button>
-                  );
-                })}
-              </div>
-            )}
-          </>
-        ) : (
-          <>
-            {/* Recent / suggestions */}
-            <p className="text-xs font-bold mb-3" style={{ color: '#8B8383' }}>
-              最近追加されたプリント
-            </p>
-            <div className="flex flex-col gap-3">
-              {prints.slice(0, 5).map((print) => {
-                const folder = folders.find((f) => f.id === print.folderId);
-                return (
-                  <button
-                    key={print.id}
-                    onClick={() => navigate({ name: 'print-detail', printId: print.id })}
-                    className="bg-white rounded-2xl p-4 shadow-sm flex items-center gap-3 text-left w-full active:scale-95 transition-all"
-                  >
-                    <div
-                      className="w-10 h-10 rounded-xl flex-shrink-0 flex items-center justify-center text-xl"
-                      style={{ backgroundColor: print.imageUrls[0] || '#F0D8D5' }}
-                    >
-                      📄
-                    </div>
-                    <div className="flex-1 min-w-0">
-                      <p className="font-bold text-sm truncate" style={{ color: '#3F3939' }}>
-                        {print.title}
-                      </p>
-                      <p className="text-xs" style={{ color: '#8B8383' }}>
-                        {folder?.icon} {folder?.name}
-                      </p>
-                    </div>
-                  </button>
-                );
-              })}
-            </div>
-          </>
-        )}
+              <ChevronRight size={16} />
+            </button>
+          );
+        })}
       </div>
-    </div>
-  );
-}
-
-function highlight(text: string, query: string): React.ReactNode {
-  if (!query) return text;
-  const idx = text.toLowerCase().indexOf(query.toLowerCase());
-  if (idx === -1) return text;
-  return (
-    <>
-      {text.slice(0, idx)}
-      <mark style={{ backgroundColor: '#F0D8D5', color: '#C8847A', borderRadius: '4px', padding: '0 2px' }}>
-        {text.slice(idx, idx + query.length)}
-      </mark>
-      {text.slice(idx + query.length)}
-    </>
+    </main>
   );
 }
